@@ -161,10 +161,15 @@ static void send_status_json() {
 }
 
 // --- IR Transmit Helper (Stops RX before TX to prevent self-capture) ---
-static void transmit_ir_frame(uint8_t prot, uint16_t addr, uint16_t cmd, uint8_t flags) {
+static bool transmit_ir_frame(uint8_t prot, uint16_t addr, uint16_t cmd, uint8_t flags) {
+    decode_type_t proto = (decode_type_t)prot;
+    if (proto == UNKNOWN || proto == PULSE_WIDTH || proto == PULSE_DISTANCE || proto >= OTHER) {
+        return false;
+    }
+
     IRData ir_data;
     memset(&ir_data, 0, sizeof(ir_data));
-    ir_data.protocol = (decode_type_t)prot;
+    ir_data.protocol = proto;
     ir_data.address = addr;
     ir_data.command = cmd;
     ir_data.flags = flags;
@@ -208,26 +213,30 @@ static void transmit_ir_frame(uint8_t prot, uint16_t addr, uint16_t cmd, uint8_t
         Serial.print(F(" flags=0x"));
         Serial.println(flags, HEX);
     }
+    return true;
 }
 
 // --- Endpoint Handlers ---
 static void handle_send_ir_code(const char* query) {
-    uint8_t prot = (uint8_t)get_param_long(query, "prot", NEC);
+    long prot_val = get_param_long(query, "prot", NEC);
     uint16_t addr = (uint16_t)get_param_long(query, "addr", 0);
     uint16_t cmd = (uint16_t)get_param_long(query, "cmd", 0);
     uint8_t flags = (uint8_t)get_param_long(query, "flags", 0);
 
-    transmit_ir_frame(prot, addr, cmd, flags);
+    if (prot_val < 0 || prot_val > 255 || !transmit_ir_frame((uint8_t)prot_val, addr, cmd, flags)) {
+        send_return_value(0);
+        return;
+    }
     send_return_value(1);
 }
 
 static void handle_replay_last() {
     if (last_rx.protocol != 0) {
-        transmit_ir_frame(last_rx.protocol, last_rx.address, last_rx.command, last_rx.flags);
-        send_return_value(1);
+        bool ok = transmit_ir_frame(last_rx.protocol, last_rx.address, last_rx.command, last_rx.flags);
+        send_return_value(ok ? 1 : 0);
     } else if (last_tx.protocol != 0) {
-        transmit_ir_frame(last_tx.protocol, last_tx.address, last_tx.command, last_tx.flags);
-        send_return_value(1);
+        bool ok = transmit_ir_frame(last_tx.protocol, last_tx.address, last_tx.command, last_tx.flags);
+        send_return_value(ok ? 1 : 0);
     } else {
         send_return_value(0);
     }

@@ -103,13 +103,17 @@ def run_smoke_tests(port: str, baud: int = 115200) -> None:
         assert rk["variables"]["rckeyprot"] == 0, rk
         print("[PASS] /clearkeydetail & /readkeydetail")
 
-        # 5. /sendircode (NEC addr=0x00, cmd=0x0C) & /replaylast
-        tx = send_cmd(ser, "/sendircode?prot=8&addr=0&cmd=12&flags=0")
+        # 5. /sendircode (NEC addr=0x00, cmd=0x0C) & /replaylast + invalid prot rejection
+        tx = send_cmd(ser, "/sendircode?prot=7&addr=0&cmd=12&flags=0")
         assert tx.get("return_value") == 1, tx
         time.sleep(0.1)
         rp = send_cmd(ser, "/replaylast")
         assert rp.get("return_value") == 1, rp
-        print("[PASS] /sendircode & /replaylast")
+        bad0 = send_cmd(ser, "/sendircode?prot=0&addr=0&cmd=12&flags=0")
+        assert bad0.get("return_value") == 0, bad0
+        bad255 = send_cmd(ser, "/sendircode?prot=255&addr=0&cmd=12&flags=0")
+        assert bad255.get("return_value") == 0, bad255
+        print("[PASS] /sendircode, /replaylast, and invalid prot=0/255 rejection")
 
         # 6. /digital/13/1 and /digital/13/0
         d1 = send_cmd(ser, "/digital/13/1")
